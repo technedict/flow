@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.config import settings
+from app.modules.auth.router import router as auth_router
 from app.shared.exceptions import AppException
 
 
@@ -27,6 +28,8 @@ def create_app() -> FastAPI:
     @app.get("/api/v1/health")
     async def health():
         return {"status": "ok"}
+
+    app.include_router(auth_router)
 
     return app
 
