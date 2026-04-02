@@ -158,3 +158,134 @@ def test_create_rule_request():
         priority_order=1,
     )
     assert req.rule_type == "round_robin"
+
+
+from app.modules.tasks.service import TaskService
+from app.shared.exceptions import AppException
+
+
+@pytest.mark.asyncio
+async def test_create_task_enters_start_state(db):
+    user, team, flow, states = await _setup_flow(db)
+    service = TaskService(db)
+    task = await service.create_task(
+        flow_id=flow.id, title="New task", created_by=user.id
+    )
+    assert task.current_state_id == states[0].id  # start state
+    assert task.title == "New task"
+
+
+@pytest.mark.asyncio
+async def test_transition_valid(db):
+    user, team, flow, states = await _setup_flow(db)
+    service = TaskService(db)
+    task = await service.create_task(flow_id=flow.id, title="T", created_by=user.id)
+
+    updated = await service.transition_task(
+        task_id=task.id,
+        to_state_id=states[1].id,
+        changed_by=user.id,
+        comment="Starting",
+    )
+    assert updated.current_state_id == states[1].id
+
+
+@pytest.mark.asyncio
+async def test_transition_invalid_rejected(db):
+    user, team, flow, states = await _setup_flow(db)
+    service = TaskService(db)
+    task = await service.create_task(flow_id=flow.id, title="T", created_by=user.id)
+
+    # Try to skip from To Do directly to Done (no transition exists)
+    with pytest.raises(AppException) as exc_info:
+        await service.transition_task(
+            task_id=task.id,
+            to_state_id=states[2].id,
+            changed_by=user.id,
+        )
+    assert exc_info.value.code == "INVALID_TRANSITION"
+
+
+@pytest.mark.asyncio
+async def test_transition_creates_history(db):
+    user, team, flow, states = await _setup_flow(db)
+    service = TaskService(db)
+    task = await service.create_task(flow_id=flow.id, title="T", created_by=user.id)
+    await service.transition_task(
+        task_id=task.id, to_state_id=states[1].id, changed_by=user.id
+    )
+
+    history = await service.get_task_history(task.id)
+    assert len(history) == 1
+    assert history[0].from_state_id == states[0].id
+    assert history[0].to_state_id == states[1].id
+
+
+@pytest.mark.asyncio
+async def test_list_tasks_by_flow(db):
+    user, team, flow, states = await _setup_flow(db)
+    service = TaskService(db)
+    await service.create_task(flow_id=flow.id, title="A", created_by=user.id)
+    await service.create_task(flow_id=flow.id, title="B", created_by=user.id)
+    tasks = await service.list_tasks(flow_id=flow.id)
+    assert len(tasks) == 2
+
+
+@pytest.mark.asyncio
+async def test_list_tasks_filter_by_state(db):
+    user, team, flow, states = await _setup_flow(db)
+    service = TaskService(db)
+    t1 = await service.create_task(flow_id=flow.id, title="A", created_by=user.id)
+    t2 = await service.create_task(flow_id=flow.id, title="B", created_by=user.id)
+    await service.transition_task(task_id=t1.id, to_state_id=states[1].id, changed_by=user.id)
+
+    in_progress = await service.list_tasks(flow_id=flow.id, state_id=states[1].id)
+    assert len(in_progress) == 1
+    assert in_progress[0].title == "A"
+
+
+@pytest.mark.asyncio
+async def test_update_task(db):
+    user, team, flow, states = await _setup_flow(db)
+    service = TaskService(db)
+    task = await service.create_task(flow_id=flow.id, title="Old", created_by=user.id)
+    updated = await service.update_task(task_id=task.id, title="New", priority="urgent")
+    assert updated.title == "New"
+    assert updated.priority == "urgent"
+
+
+@pytest.mark.asyncio
+async def test_assign_task(db):
+    user, team, flow, states = await _setup_flow(db)
+    service = TaskService(db)
+    task = await service.create_task(flow_id=flow.id, title="T", created_by=user.id)
+    updated = await service.assign_task(
+        task_id=task.id, user_id=user.id, changed_by=user.id
+    )
+    assert updated.assigned_to == user.id
+
+
+@pytest.mark.asyncio
+async def test_claim_task(db):
+    user, team, flow, states = await _setup_flow(db)
+    service = TaskService(db)
+    task = await service.create_task(flow_id=flow.id, title="T", created_by=user.id)
+    updated = await service.claim_task(task_id=task.id, user_id=user.id)
+    assert updated.assigned_to == user.id
+
+
+@pytest.mark.asyncio
+async def test_claim_already_assigned_raises(db):
+    user, team, flow, states = await _setup_flow(db)
+    other = User(email="other@test.com", password_hash="h", name="Other")
+    db.add(other)
+    await db.commit()
+    await db.refresh(other)
+
+    service = TaskService(db)
+    task = await service.create_task(flow_id=flow.id, title="T", created_by=user.id)
+    await service.assign_task(task_id=task.id, user_id=user.id, changed_by=user.id)
+
+    from app.shared.exceptions import ConflictError
+    with pytest.raises(ConflictError):
+        await service.claim_task(task_id=task.id, user_id=other.id)
