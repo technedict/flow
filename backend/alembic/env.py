@@ -10,6 +10,8 @@ from app.database import Base
 from app.modules.auth.models import User  # noqa: F401
 from app.modules.teams.models import Team, TeamMember  # noqa: F401
 from app.modules.flows.models import Flow, FlowState, FlowTransition  # noqa: F401
+from app.modules.tasks.models import Task, TaskHistory, AssignmentRule  # noqa: F401
+from app.modules.notifications.models import Notification  # noqa: F401
 
 config = context.config
 if config.config_file_name is not None:
