@@ -7,6 +7,7 @@ import RegisterPage from "./pages/RegisterPage";
 import TeamsPage from "./pages/TeamsPage";
 import TeamDashboardPage from "./pages/TeamDashboardPage";
 import FlowDesignerPage from "./pages/FlowDesignerPage";
+import TaskBoardPage from "./pages/TaskBoardPage";
 
 const queryClient = new QueryClient();
 
@@ -35,6 +36,14 @@ function App() {
             element={
               <ProtectedRoute>
                 <FlowDesignerPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/teams/:teamId/flows/:flowId/board"
+            element={
+              <ProtectedRoute>
+                <TaskBoardPage />
               </ProtectedRoute>
             }
           />
