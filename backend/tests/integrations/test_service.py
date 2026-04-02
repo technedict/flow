@@ -2,6 +2,15 @@ import pytest
 from app.modules.auth.models import User
 from app.modules.teams.models import Team, TeamMember
 from app.modules.integrations.models import Integration, Webhook, WebhookDelivery, ApiKey
+from app.modules.integrations.schemas import (
+    CreateWebhookRequest,
+    WebhookResponse,
+    CreateApiKeyRequest,
+    ApiKeyResponse,
+    ApiKeyCreatedResponse,
+    IntegrationResponse,
+    ConnectIntegrationRequest,
+)
 
 
 async def _setup_team(db):
@@ -91,3 +100,25 @@ async def test_create_api_key(db):
     await db.refresh(api_key)
     assert api_key.id is not None
     assert api_key.scope == "read_write"
+
+
+def test_create_webhook_request():
+    req = CreateWebhookRequest(url="https://example.com/hook", events=["task.created"])
+    assert req.url == "https://example.com/hook"
+    assert req.events == ["task.created"]
+
+
+def test_create_api_key_request():
+    req = CreateApiKeyRequest(name="My Key", scope="read_only")
+    assert req.scope == "read_only"
+
+
+def test_create_api_key_request_rejects_bad_scope():
+    from pydantic import ValidationError
+    with pytest.raises(ValidationError):
+        CreateApiKeyRequest(name="Bad", scope="superadmin")
+
+
+def test_connect_integration_request():
+    req = ConnectIntegrationRequest(provider="slack", config={"token": "abc"})
+    assert req.provider == "slack"
