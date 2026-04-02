@@ -7,9 +7,8 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from app.config import settings
 from app.database import Base
 
-# Models will be imported here once created:
-# from app.modules.auth.models import User  # noqa: F401
-# from app.modules.teams.models import Team, TeamMember  # noqa: F401
+from app.modules.auth.models import User  # noqa: F401
+from app.modules.teams.models import Team, TeamMember  # noqa: F401
 
 config = context.config
 if config.config_file_name is not None:
