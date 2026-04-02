@@ -5,6 +5,7 @@ from fastapi.responses import JSONResponse
 from app.config import settings
 from app.modules.auth.router import router as auth_router
 from app.modules.flows.router import router as flows_router
+from app.modules.tasks.router import router as tasks_router
 from app.modules.teams.router import router as teams_router
 from app.shared.exceptions import AppException
 
@@ -34,6 +35,7 @@ def create_app() -> FastAPI:
     app.include_router(auth_router)
     app.include_router(teams_router)
     app.include_router(flows_router)
+    app.include_router(tasks_router)
 
     return app
 
