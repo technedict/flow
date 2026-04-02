@@ -1,0 +1,93 @@
+import pytest
+from app.modules.auth.models import User
+from app.modules.teams.models import Team, TeamMember
+from app.modules.integrations.models import Integration, Webhook, WebhookDelivery, ApiKey
+
+
+async def _setup_team(db):
+    user = User(email="int@test.com", password_hash="h", name="Int User")
+    db.add(user)
+    await db.commit()
+    await db.refresh(user)
+    team = Team(name="Int Team", slug="int-team", created_by=user.id)
+    db.add(team)
+    await db.commit()
+    await db.refresh(team)
+    member = TeamMember(user_id=user.id, team_id=team.id, role="owner")
+    db.add(member)
+    await db.commit()
+    return user, team
+
+
+@pytest.mark.asyncio
+async def test_create_integration(db):
+    user, team = await _setup_team(db)
+    integration = Integration(
+        team_id=team.id,
+        provider="slack",
+        config={"bot_token": "xoxb-test"},
+        enabled=True,
+    )
+    db.add(integration)
+    await db.commit()
+    await db.refresh(integration)
+    assert integration.id is not None
+    assert integration.provider == "slack"
+    assert integration.enabled is True
+
+
+@pytest.mark.asyncio
+async def test_create_webhook(db):
+    user, team = await _setup_team(db)
+    webhook = Webhook(
+        team_id=team.id,
+        url="https://example.com/hook",
+        events=["task.created", "task.transitioned"],
+        secret="test-secret",
+        enabled=True,
+    )
+    db.add(webhook)
+    await db.commit()
+    await db.refresh(webhook)
+    assert webhook.id is not None
+    assert webhook.events == ["task.created", "task.transitioned"]
+
+
+@pytest.mark.asyncio
+async def test_create_webhook_delivery(db):
+    user, team = await _setup_team(db)
+    webhook = Webhook(team_id=team.id, url="https://example.com/hook", events=["task.created"], secret="s", enabled=True)
+    db.add(webhook)
+    await db.commit()
+    await db.refresh(webhook)
+
+    delivery = WebhookDelivery(
+        webhook_id=webhook.id,
+        event="task.created",
+        payload={"task_id": "123"},
+        status_code=200,
+        success=True,
+    )
+    db.add(delivery)
+    await db.commit()
+    await db.refresh(delivery)
+    assert delivery.id is not None
+    assert delivery.success is True
+
+
+@pytest.mark.asyncio
+async def test_create_api_key(db):
+    user, team = await _setup_team(db)
+    api_key = ApiKey(
+        team_id=team.id,
+        name="My Key",
+        key_hash="hashed-value",
+        key_prefix="flow_",
+        scope="read_write",
+        created_by=user.id,
+    )
+    db.add(api_key)
+    await db.commit()
+    await db.refresh(api_key)
+    assert api_key.id is not None
+    assert api_key.scope == "read_write"
