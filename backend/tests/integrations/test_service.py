@@ -2,6 +2,7 @@ import pytest
 from app.modules.auth.models import User
 from app.modules.teams.models import Team, TeamMember
 from app.modules.integrations.models import Integration, Webhook, WebhookDelivery, ApiKey
+from app.modules.integrations.service import IntegrationService
 from app.modules.integrations.schemas import (
     CreateWebhookRequest,
     WebhookResponse,
@@ -122,3 +123,82 @@ def test_create_api_key_request_rejects_bad_scope():
 def test_connect_integration_request():
     req = ConnectIntegrationRequest(provider="slack", config={"token": "abc"})
     assert req.provider == "slack"
+
+
+@pytest.mark.asyncio
+async def test_create_webhook_service(db):
+    user, team = await _setup_team(db)
+    service = IntegrationService(db)
+    webhook = await service.create_webhook(
+        team_id=team.id, url="https://example.com/hook", events=["task.created"]
+    )
+    assert webhook.url == "https://example.com/hook"
+    assert webhook.secret is not None
+    assert len(webhook.secret) > 0
+
+
+@pytest.mark.asyncio
+async def test_list_webhooks(db):
+    user, team = await _setup_team(db)
+    service = IntegrationService(db)
+    await service.create_webhook(team_id=team.id, url="https://a.com/hook", events=["task.created"])
+    await service.create_webhook(team_id=team.id, url="https://b.com/hook", events=["task.updated"])
+    webhooks = await service.list_webhooks(team.id)
+    assert len(webhooks) == 2
+
+
+@pytest.mark.asyncio
+async def test_generate_api_key(db):
+    user, team = await _setup_team(db)
+    service = IntegrationService(db)
+    key_data = await service.generate_api_key(
+        team_id=team.id, name="Test Key", scope="read_write", created_by=user.id
+    )
+    assert "key" in key_data
+    assert key_data["key"].startswith("flow_")
+    assert key_data["api_key"].key_hash != key_data["key"]  # hashed
+
+
+@pytest.mark.asyncio
+async def test_verify_api_key(db):
+    user, team = await _setup_team(db)
+    service = IntegrationService(db)
+    key_data = await service.generate_api_key(
+        team_id=team.id, name="Verify", scope="read_only", created_by=user.id
+    )
+    raw_key = key_data["key"]
+
+    result = await service.verify_api_key(raw_key)
+    assert result is not None
+    assert result.scope == "read_only"
+
+
+@pytest.mark.asyncio
+async def test_verify_invalid_api_key(db):
+    user, team = await _setup_team(db)
+    service = IntegrationService(db)
+    result = await service.verify_api_key("flow_invalid_key_12345678")
+    assert result is None
+
+
+@pytest.mark.asyncio
+async def test_revoke_api_key(db):
+    user, team = await _setup_team(db)
+    service = IntegrationService(db)
+    key_data = await service.generate_api_key(
+        team_id=team.id, name="Revoke", scope="read_write", created_by=user.id
+    )
+    await service.revoke_api_key(key_data["api_key"].id)
+    result = await service.verify_api_key(key_data["key"])
+    assert result is None  # revoked key should fail verification
+
+
+@pytest.mark.asyncio
+async def test_connect_integration(db):
+    user, team = await _setup_team(db)
+    service = IntegrationService(db)
+    integration = await service.connect_integration(
+        team_id=team.id, provider="slack", config={"bot_token": "xoxb-test"}
+    )
+    assert integration.provider == "slack"
+    assert integration.enabled is True
