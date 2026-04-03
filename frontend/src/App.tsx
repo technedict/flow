@@ -8,6 +8,7 @@ import TeamsPage from "./pages/TeamsPage";
 import TeamDashboardPage from "./pages/TeamDashboardPage";
 import FlowDesignerPage from "./pages/FlowDesignerPage";
 import TaskBoardPage from "./pages/TaskBoardPage";
+import TeamSettingsPage from "./pages/TeamSettingsPage";
 
 const queryClient = new QueryClient();
 
@@ -47,6 +48,7 @@ function App() {
               </ProtectedRoute>
             }
           />
+          <Route path="/teams/:teamId/settings" element={<ProtectedRoute><TeamSettingsPage /></ProtectedRoute>} />
           <Route path="/" element={<Navigate to="/login" replace />} />
         </Routes>
       </BrowserRouter>
