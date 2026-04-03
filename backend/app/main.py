@@ -10,6 +10,7 @@ from app.modules.tasks.router import router as tasks_router
 from app.modules.teams.router import router as teams_router
 from app.realtime.router import router as ws_router
 from app.events.handlers import register_handlers
+from app.modules.integrations.router import router as integrations_router
 from app.shared.exceptions import AppException
 
 
@@ -41,6 +42,7 @@ def create_app() -> FastAPI:
     app.include_router(tasks_router)
     app.include_router(notifications_router)
     app.include_router(ws_router)
+    app.include_router(integrations_router)
 
     register_handlers()
 
